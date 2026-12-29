@@ -1493,6 +1493,105 @@ sudo ./install.sh
     bindCheck('chk-timeout-label', 'showTimeoutLabel');
     bindCheck('chk-footer', 'showFooterHint');
 
+    // Interactive direct canvas grab, drag & corner/edge resize
+    (function setupCanvasDrag() {
+      const canvas = $('preview-canvas');
+      if (!canvas) return;
+      let mode = null;
+      let sx = 0, sy = 0, ox = 0, oy = 0, ow = 0, oh = 0;
+
+      function pt(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * TARGET_W,
+          y: ((e.clientY - rect.top) / rect.height) * TARGET_H,
+        };
+      }
+
+      function hitMode(x, y) {
+        const c = state.config;
+        const pad = 28;
+        const left = c.panelX, top = c.panelY;
+        const right = left + c.panelWidth, bottom = top + c.panelHeight;
+        const nearL = Math.abs(x - left) <= pad && y >= top - pad && y <= bottom + pad;
+        const nearR = Math.abs(x - right) <= pad && y >= top - pad && y <= bottom + pad;
+        const nearT = Math.abs(y - top) <= pad && x >= left - pad && x <= right + pad;
+        const nearB = Math.abs(y - bottom) <= pad && x >= left - pad && x <= right + pad;
+        if (nearT && nearL) return 'nw';
+        if (nearT && nearR) return 'ne';
+        if (nearB && nearL) return 'sw';
+        if (nearB && nearR) return 'se';
+        if (nearL) return 'w';
+        if (nearR) return 'e';
+        if (nearT) return 'n';
+        if (nearB) return 's';
+        if (x >= left && x <= right && y >= top && y <= bottom) return 'move';
+        return null;
+      }
+
+      const cursorMap = {
+        move: 'grab', nw: 'nwse-resize', se: 'nwse-resize',
+        ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize',
+        s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const p = pt(e);
+        const h = hitMode(p.x, p.y);
+        if (!h) return;
+        mode = h;
+        sx = p.x; sy = p.y;
+        ox = state.config.panelX; oy = state.config.panelY;
+        ow = state.config.panelWidth; oh = state.config.panelHeight;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = mode === 'move' ? 'grabbing' : cursorMap[mode];
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const p = pt(e);
+        if (!mode) {
+          const h = hitMode(p.x, p.y);
+          canvas.style.cursor = h ? cursorMap[h] : 'default';
+          return;
+        }
+        const dx = p.x - sx, dy = p.y - sy;
+        const c = state.config;
+        if (mode === 'move') {
+          let nx = Math.max(12, Math.min(TARGET_W - ow - 12, Math.round(ox + dx)));
+          let ny = Math.max(12, Math.min(TARGET_H - oh - 12, Math.round(oy + dy)));
+          const cx = Math.round((TARGET_W - ow) / 2);
+          const cy = Math.round((TARGET_H - oh) / 2);
+          if (Math.abs(nx - cx) <= 16) nx = cx;
+          if (Math.abs(ny - cy) <= 16) ny = cy;
+          if (Math.abs(nx - 92) <= 16) nx = 92;
+          if (Math.abs(nx + ow - (TARGET_W - 92)) <= 16) nx = TARGET_W - 92 - ow;
+          c.panelX = nx; c.panelY = ny;
+        } else {
+          if (mode.includes('e')) c.panelWidth = Math.max(320, Math.min(TARGET_W - ox - 12, Math.round(ow + dx)));
+          if (mode.includes('s')) c.panelHeight = Math.max(96, Math.min(TARGET_H - oy - 12, Math.round(oh + dy)));
+          if (mode.includes('w')) {
+            const nx = Math.max(12, Math.min(ox + ow - 320, Math.round(ox + dx)));
+            c.panelWidth = ow + (ox - nx);
+            c.panelX = nx;
+          }
+          if (mode.includes('n')) {
+            const ny = Math.max(12, Math.min(oy + oh - 96, Math.round(oy + dy)));
+            c.panelHeight = oh + (oy - ny);
+            c.panelY = ny;
+          }
+        }
+        syncControlsFromConfig();
+        scheduleRender();
+      });
+
+      const stop = () => {
+        mode = null;
+        canvas.style.cursor = 'default';
+      };
+      canvas.addEventListener('pointerup', stop);
+      canvas.addEventListener('pointercancel', stop);
+    })();
+
     // Load default wallpaper
     selectTemplateWallpaper(WALLPAPERS[0].id, false);
   }

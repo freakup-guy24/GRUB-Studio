@@ -7,7 +7,7 @@ import type {
   PresetArchetype,
   UiPresetId,
 } from '../types/theme.ts';
-import { AuthImage } from './AuthImage.tsx';
+import { InteractivePreviewCanvas } from './InteractivePreviewCanvas.tsx';
 
 interface GlassTuningViewProps {
   token: string | null;
@@ -75,10 +75,16 @@ export function GlassTuningView({
   onAuthError,
 }: GlassTuningViewProps) {
   const [draft, setDraft] = useState<GlassLayoutConfig>(session.layout);
+  const draftRef = useRef<GlassLayoutConfig>(session.layout);
   const bgInputRef = useRef<HTMLInputElement>(null);
   const fontInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  useEffect(() => {
+    draftRef.current = session.layout;
     setDraft(session.layout);
   }, [session.layout]);
 
@@ -637,33 +643,28 @@ export function GlassTuningView({
         </div>
       </div>
 
-      {/* Live Preview + Direct Downloads */}
+      {/* Live Interactive Preview + Direct Downloads */}
       <div className="lg:col-span-8 space-y-5 sticky top-24">
-        <div className="border border-white/[0.08] bg-[#131119] rounded-xl overflow-hidden">
-          <div className="aspect-video w-full bg-[#09080C]">
-            <AuthImage
-              token={token}
-              sessionKey={session.sessionKey}
-              sessionId={session.sessionId}
-              relPath={session.previews.bootMenu}
-              cacheKey={session.builtAt}
-              alt="Live customized GRUB boot preview"
-              className="w-full h-full object-contain"
-              onAuthError={onAuthError}
-            />
-          </div>
-          <div className="px-5 py-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs text-[#767085] tabular-nums">
-            <span>
-              {session.layout.presetId} · {session.layout.archetype} · {session.layout.tintMode} ·{' '}
-              {session.fontFamilyName} ·{' '}
-              {session.layout.accentHexOverride ?? session.palette.accentPrimary.hex}
-            </span>
-            <span>
-              {session.layout.panelWidth}×{session.layout.panelHeight} px · Blur{' '}
-              {session.layout.blurRadius}px
-            </span>
-          </div>
-        </div>
+        <InteractivePreviewCanvas
+          token={token}
+          session={session}
+          draft={draft}
+          onDraftChange={(patch) =>
+            setDraft((prev) => {
+              const next = { ...prev, ...patch };
+              draftRef.current = next;
+              return next;
+            })
+          }
+          onCommit={(patch) => {
+            const merged = { ...draftRef.current, ...patch };
+            draftRef.current = merged;
+            setDraft(merged);
+            onRebuild(merged);
+          }}
+          isRebuilding={isRebuilding}
+          onAuthError={onAuthError}
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           <button
