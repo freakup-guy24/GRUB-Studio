@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GRUB Studio</title>
+    <meta
+      name="description"
+      content="Design, preview, customize, and package frosted-glass GRUB2 boot themes with 56 presets, 10 archetypes, template wallpapers, custom fonts, and instant ZIP downloads."
+    />
+    <meta property="og:title" content="GRUB Studio" />
+    <meta
+      property="og:description"
+      content="Design, preview, customize, and package frosted-glass GRUB2 boot themes directly in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+      defer
+    ></script>
+  </head>
+  <body>
+    <!-- Hidden File Inputs -->
+    <input
+      id="input-upload-image"
+      type="file"
+      accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+      hidden
+    />
+    <input
+      id="input-upload-zip"
+      type="file"
+      accept=".zip,application/zip"
+      hidden
+    />
+    <input
+      id="input-upload-font"
+      type="file"
+      accept=".ttf,.otf,.woff,.woff2,.pf2"
+      hidden
+    />
+
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="btn-home" class="brand" title="Back to home">
+          <span class="brand-mark"></span>
+          <span class="brand-text">GRUB Studio</span>
+        </button>
+
+        <nav id="studio-tabs" class="nav-tabs" hidden>
+          <button type="button" class="nav-tab active" data-tab="studio">Studio</button>
+          <button type="button" class="nav-tab" data-tab="presets">
+            Presets <span class="tab-count">56</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="wallpapers">Wallpapers</button>
+          <button type="button" class="nav-tab" data-tab="files">Theme Files</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="btn-top-font" class="btn btn-ghost" title="Upload .ttf / .otf / .woff2 font">
+          Upload Font
+        </button>
+        <button type="button" id="btn-top-download" class="btn btn-primary" hidden>
+          Download Theme ZIP
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Landing View (matches SignedOutScreen) -->
+    <main id="view-home" class="home-container">
+      <section class="hero">
+        <p class="hero-kicker">ASTRIX - ELARA · GRUB2 Glassmorphism Builder</p>
+        <h1 class="hero-title">
+          Design frosted-glass GRUB2 boot themes with full control.
+        </h1>
+        <p class="hero-subtitle">
+          Start immediately with a free widescreen wallpaper below, upload any custom
+          background image, font file, or ZIP archive from your device — runs 100% free in
+          your browser with zero backend required.
+        </p>
+
+        <div class="hero-actions">
+          <button type="button" id="btn-open-studio" class="btn btn-primary btn-lg">
+            Open Studio
+            <span aria-hidden="true">→</span>
+          </button>
+          <button type="button" id="btn-home-upload-bg" class="btn btn-outline btn-lg">
+            Upload Background
+          </button>
+          <button type="button" id="btn-home-upload-zip" class="btn btn-outline btn-lg">
+            Upload Any ZIP
+          </button>
+          <button type="button" id="btn-home-upload-font" class="btn btn-ghost btn-lg">
+            Upload Font
+          </button>
+        </div>
+      </section>
+
+      <section class="gallery-section">
+        <div class="section-header">
+          <h2>Start with a free template wallpaper</h2>
+          <span class="section-meta">56 glass UI presets · 10 layout archetypes · instant export</span>
+        </div>
+        <div id="home-wallpaper-grid" class="wallpaper-grid"></div>
+      </section>
+    </main>
+
+    <!-- Studio Workspace -->
+    <main id="view-studio" class="studio-shell" hidden>
+      <!-- TAB 1: Studio & Live Preview -->
+      <section id="tab-studio" class="tab-panel active">
+        <div class="studio-layout">
+          <!-- Left: Live 1920x1080 Preview + Actions -->
+          <div class="preview-column">
+            <div class="preview-toolbar">
+              <div class="preview-meta">
+                <span id="meta-preset-name" class="meta-strong">Obsidian Rail</span>
+                <span class="meta-sep">·</span>
+                <span id="meta-archetype" class="mono">obsidian-rail</span>
+                <span class="meta-sep">·</span>
+                <span id="meta-font-label" class="mono">Chakra Petch + JetBrains Mono</span>
+              </div>
+              <div class="preview-actions">
+                <button type="button" id="btn-toggle-menu" class="btn btn-ghost btn-sm">
+                  Menu Overlay: ON
+                </button>
+                <button type="button" id="btn-download-png" class="btn btn-outline btn-sm">
+                  Save PNG
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-frame">
+              <canvas id="preview-canvas" width="1920" height="1080"></canvas>
+            </div>
+
+            <!-- Palette Swatches & Export Strip -->
+            <div class="bottom-strip">
+              <div class="palette-box">
+                <span class="strip-label">Sampled Palette</span>
+                <div id="palette-swatches" class="swatch-row"></div>
+              </div>
+              <div class="export-box">
+                <button type="button" id="btn-export-release" class="btn btn-primary btn-sm">
+                  Download Release ZIP
+                </button>
+                <button type="button" id="btn-export-full" class="btn btn-outline btn-sm">
+                  Full Repo ZIP
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Full Visual Controls Sidebar -->
+          <aside class="controls-column" aria-label="Theme customization controls">
+            <!-- Quick Preset & Font -->
+            <details class="control-group" open>
+              <summary>Quick Preset &amp; Typography</summary>
+              <div class="group-body">
+                <label class="field">
+                  <span>Active Preset</span>
+                  <select id="ctrl-preset"></select>
+                </label>
+
+                <label class="field">
+                  <span>Surface Tint Mode</span>
+                  <select id="ctrl-tint">
+                    <option value="obsidian">Obsidian (Dark)</option>
+                    <option value="smoke">Smoke (Neutral)</option>
+                    <option value="mist">Mist (Airy Light)</option>
+                    <option value="plum">Plum (Velvet)</option>
+                    <option value="mono">Mono (Pure Black)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Display Font</span>
+                  <select id="ctrl-font">
+                    <option value="circuit">Chakra Petch (Circuit Display)</option>
+                    <option value="mono">JetBrains Mono (Code)</option>
+                    <option value="sans">Plus Jakarta Sans (Clean)</option>
+                  </select>
+                </label>
+
+                <button type="button" id="btn-sidebar-upload-font" class="btn btn-outline btn-sm btn-block">
+                  Load Custom Font (.ttf / .otf / .woff2)
+                </button>
+
+                <label class="field">
+                  <span>Menu Title</span>
+                  <input id="ctrl-title" type="text" value="GRUB Studio" />
+                </label>
+                <label class="field">
+                  <span>Menu Subtitle</span>
+                  <input id="ctrl-subtitle" type="text" value="System Select" />
+                </label>
+                <label class="field">
+                  <span>Footer Hint</span>
+                  <input id="ctrl-footer" type="text" />
+                </label>
+              </div>
+            </details>
+
+            <!-- Colors & Glass Optics -->
+            <details class="control-group" open>
+              <summary>Glass Optics &amp; Colors</summary>
+              <div class="group-body">
+                <div class="color-row">
+                  <label class="field">
+                    <span>Accent Glow</span>
+                    <input id="ctrl-accent" type="color" value="#B06BFF" />
+                  </label>
+                  <label class="field">
+                    <span>Text Color</span>
+                    <input id="ctrl-text" type="color" value="#F5F5F8" />
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>Panel Blur <b id="val-blur">24px</b></span>
+                  <input id="ctrl-blur" type="range" min="0" max="48" step="1" value="24" />
+                </label>
+                <label class="field">
+                  <span>Tint Opacity <b id="val-tint-opacity">72%</b></span>
+                  <input id="ctrl-tint-opacity" type="range" min="0.1" max="0.95" step="0.02" value="0.72" />
+                </label>
+                <label class="field">
+                  <span>Rim Border <b id="val-border">16%</b></span>
+                  <input id="ctrl-border" type="range" min="0" max="0.6" step="0.02" value="0.16" />
+                </label>
+                <label class="field">
+                  <span>Glass Sheen <b id="val-sheen">14%</b></span>
+                  <input id="ctrl-sheen" type="range" min="0" max="0.5" step="0.02" value="0.14" />
+                </label>
+                <label class="field">
+                  <span>Active Glow <b id="val-glow">74%</b></span>
+                  <input id="ctrl-glow" type="range" min="0" max="1" step="0.02" value="0.74" />
+                </label>
+              </div>
+            </details>
+
+            <!-- Background Grading -->
+            <details class="control-group">
+              <summary>Background Grading</summary>
+              <div class="group-body">
+                <label class="field">
+                  <span>Image Fit</span>
+                  <select id="ctrl-bg-fit">
+                    <option value="cover">Cover (Fill Frame)</option>
+                    <option value="contain">Contain (No Crop)</option>
+                    <option value="fill">Stretch</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Brightness <b id="val-bg-brightness">100%</b></span>
+                  <input id="ctrl-bg-brightness" type="range" min="0.4" max="1.6" step="0.02" value="1" />
+                </label>
+                <label class="field">
+                  <span>Contrast <b id="val-bg-contrast">100%</b></span>
+                  <input id="ctrl-bg-contrast" type="range" min="0.5" max="1.8" step="0.02" value="1" />
+                </label>
+                <label class="field">
+                  <span>Saturation <b id="val-bg-sat">100%</b></span>
+                  <input id="ctrl-bg-sat" type="range" min="0" max="2" step="0.02" value="1" />
+                </label>
+                <label class="field">
+                  <span>Dim Overlay <b id="val-bg-dim">8%</b></span>
+                  <input id="ctrl-bg-dim" type="range" min="0" max="0.75" step="0.02" value="0.08" />
+                </label>
+                <label class="field">
+                  <span>Background Blur <b id="val-bg-blur">0px</b></span>
+                  <input id="ctrl-bg-blur" type="range" min="0" max="28" step="1" value="0" />
+                </label>
+                <label class="field">
+                  <span>Vignette <b id="val-bg-vignette">22%</b></span>
+                  <input id="ctrl-bg-vignette" type="range" min="0" max="0.85" step="0.02" value="0.22" />
+                </label>
+              </div>
+            </details>
+
+            <!-- Geometry & Spacing -->
+            <details class="control-group">
+              <summary>Geometry &amp; Menu Spacing</summary>
+              <div class="group-body">
+                <label class="field">
+                  <span>Panel X <b id="val-x">92px</b></span>
+                  <input id="ctrl-x" type="range" min="24" max="1480" step="4" value="92" />
+                </label>
+                <label class="field">
+                  <span>Panel Y <b id="val-y">82px</b></span>
+                  <input id="ctrl-y" type="range" min="24" max="900" step="4" value="82" />
+                </label>
+                <label class="field">
+                  <span>Width <b id="val-w">500px</b></span>
+                  <input id="ctrl-w" type="range" min="320" max="1720" step="8" value="500" />
+                </label>
+                <label class="field">
+                  <span>Height <b id="val-h">916px</b></span>
+                  <input id="ctrl-h" type="range" min="96" max="1000" step="4" value="916" />
+                </label>
+                <label class="field">
+                  <span>Corner Radius <b id="val-radius">34px</b></span>
+                  <input id="ctrl-radius" type="range" min="0" max="64" step="2" value="34" />
+                </label>
+                <label class="field">
+                  <span>Row Height <b id="val-item-h">60px</b></span>
+                  <input id="ctrl-item-h" type="range" min="40" max="88" step="2" value="60" />
+                </label>
+                <label class="field">
+                  <span>Item Font Size <b id="val-font-sz">22px</b></span>
+                  <input id="ctrl-font-sz" type="range" min="14" max="32" step="1" value="22" />
+                </label>
+                <label class="field">
+                  <span>Boot Timeout <b id="val-timeout">5s</b></span>
+                  <input id="ctrl-timeout" type="range" min="1" max="30" step="1" value="5" />
+                </label>
+              </div>
+            </details>
+
+            <!-- Chrome & Export -->
+            <details class="control-group">
+              <summary>Chrome Details &amp; Export</summary>
+              <div class="group-body">
+                <label class="field">
+                  <span>Selection Pill Style</span>
+                  <select id="ctrl-pill">
+                    <option value="capsule">Capsule</option>
+                    <option value="rounded">Rounded</option>
+                    <option value="sharp">Sharp</option>
+                  </select>
+                </label>
+                <div class="toggle-grid">
+                  <label class="check"><input id="chk-power" type="checkbox" checked /> Power Bar</label>
+                  <label class="check"><input id="chk-indicator" type="checkbox" checked /> Left Indicator</label>
+                  <label class="check"><input id="chk-dividers" type="checkbox" checked /> Dividers</label>
+                  <label class="check"><input id="chk-badges" type="checkbox" checked /> Badges</label>
+                  <label class="check"><input id="chk-dots" type="checkbox" /> Traffic Dots</label>
+                  <label class="check"><input id="chk-notch" type="checkbox" /> Top Notch Beam</label>
+                  <label class="check"><input id="chk-dial" type="checkbox" /> Arc Dial</label>
+                  <label class="check"><input id="chk-scroll" type="checkbox" checked /> Scrollbar</label>
+                  <label class="check"><input id="chk-progress" type="checkbox" checked /> Progress Bar</label>
+                  <label class="check"><input id="chk-timeout-label" type="checkbox" checked /> Countdown</label>
+                  <label class="check"><input id="chk-footer" type="checkbox" checked /> Footer Hint</label>
+                </div>
+                <label class="field">
+                  <span>Theme Archive Slug</span>
+                  <input id="ctrl-slug" type="text" value="grub-studio-theme" />
+                </label>
+                <label class="field">
+                  <span>Target Resolution</span>
+                  <select id="ctrl-res">
+                    <option value="1920x1080">1920×1080 (Full HD)</option>
+                    <option value="2560x1440">2560×1440 (2K QHD)</option>
+                    <option value="1280x720">1280×720 (HD)</option>
+                    <option value="3840x2160">3840×2160 (4K UHD)</option>
+                  </select>
+                </label>
+                <button type="button" id="btn-reset" class="btn btn-ghost btn-sm btn-block">
+                  Reset to Preset Defaults
+                </button>
+              </div>
+            </details>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: 56 Presets Library -->
+      <section id="tab-presets" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>56 Glass UI Presets</h2>
+            <p class="muted">Click any card to apply instantly onto your active wallpaper.</p>
+          </div>
+          <input id="preset-search" class="search-input" type="search" placeholder="Search presets..." />
+        </div>
+        <div id="preset-categories" class="chip-row"></div>
+        <div id="preset-grid" class="preset-grid"></div>
+      </section>
+
+      <!-- TAB 3: Wallpapers -->
+      <section id="tab-wallpapers" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Template Wallpapers &amp; Uploads</h2>
+            <p class="muted">Pick a built-in wallpaper, download it, or load your own image / ZIP pack.</p>
+          </div>
+          <div class="header-btns">
+            <button type="button" id="btn-wall-upload-img" class="btn btn-primary btn-sm">
+              Upload Background
+            </button>
+            <button type="button" id="btn-wall-upload-zip" class="btn btn-outline btn-sm">
+              Upload Any ZIP
+            </button>
+          </div>
+        </div>
+        <div id="studio-wallpaper-grid" class="wallpaper-grid"></div>
+      </section>
+
+      <!-- TAB 4: Generated Theme Files -->
+      <section id="tab-files" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Generated Theme Files</h2>
+            <p class="muted">Inspect your live GRUB2 configuration and scripts before downloading.</p>
+          </div>
+          <div class="header-btns">
+            <button type="button" id="btn-copy-file" class="btn btn-outline btn-sm">Copy File</button>
+            <button type="button" id="btn-files-download" class="btn btn-primary btn-sm">
+              Download Release ZIP
+            </button>
+          </div>
+        </div>
+        <div class="files-layout">
+          <div id="file-list" class="file-sidebar"></div>
+          <pre id="file-preview" class="code-viewer"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>GRUB Studio · Created by <strong>ASTRIX - ELARA</strong></span>
+      <span>MIT License · Runs 100% client-side on GitHub Pages</span>
+    </footer>
+
+    <script src="./data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
