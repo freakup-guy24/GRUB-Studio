@@ -145,8 +145,27 @@ Open **http://localhost:3000** in your browser.
 ```bash
 npm run lint    # tsc --noEmit
 npm run build   # vite build -> dist/
-NODE_ENV=production npm start
+NODE_ENV=production npx tsx server.ts
 ```
+
+### Deploy Online
+
+#### GitHub Pages (Free, Automatic — Recommended)
+
+GRUB Studio includes a built-in **browser-native theme engine** (HTML5 Canvas + `JSZip` + `FontFace` API + direct Google Drive fetch) that automatically activates on static hosts with zero backend required.
+
+1. Open your repository on GitHub: **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+
+Every push to `main` automatically builds and publishes the live site to:
+**`https://freakup-guy24.github.io/GRUB-Studio/`**
+
+#### Optional Backend Hosting (Express + Sharp)
+
+If you prefer server-side `sharp` rendering and optional `grub-mkfont` PF2 conversion:
+
+- **Render:** Click **New → Blueprint** in Render, connect this GitHub repo (`render.yaml` is included), and deploy.
+- **Railway / Fly.io / Any Docker Host:** Deploy straight from the included `Dockerfile`.
 
 ---
 

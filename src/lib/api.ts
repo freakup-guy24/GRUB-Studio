@@ -3,6 +3,19 @@ import type {
   DriveFileCandidate,
   GlassLayoutConfig,
 } from '../types/theme.ts';
+import {
+  clientAttachFontsZip,
+  clientDownloadArchive,
+  clientFetchBlob,
+  clientRebuildLayout,
+  clientSetTemplateWallpaper,
+  clientStartFromImageFile,
+  clientStartFromTemplate,
+  clientStartFromZipBuffer,
+  clientUploadFont,
+  clientUploadWallpaper,
+  hasClientSession,
+} from './clientEngine.ts';
 
 export class ApiAuthError extends Error {
   constructor(message = 'Session expired. Please sign in again.') {
@@ -16,6 +29,28 @@ export interface SessionAuth {
   sessionKey?: string | null;
 }
 
+let staticFallbackEnabled = false;
+
+export function shouldUseStaticMode(): boolean {
+  if (staticFallbackEnabled) return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  if (
+    host.endsWith('.github.io') ||
+    host.endsWith('.pages.dev') ||
+    host.endsWith('.netlify.app')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isStaticFallbackError(err: unknown, status?: number): boolean {
+  if (status === 404 || status === 405 || status === 501) return true;
+  if (err instanceof TypeError) return true;
+  return false;
+}
+
 function buildAuthHeaders(auth: SessionAuth, extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
@@ -23,7 +58,38 @@ function buildAuthHeaders(auth: SessionAuth, extra?: Record<string, string>): Re
   return headers;
 }
 
-// ── Google Drive Browser (optional — ANY ZIP, wallpaper image, or font) ──
+async function fetchJsonWithFallback(
+  url: string,
+  init: RequestInit,
+  fallbackError: string
+): Promise<{ data?: BuildSessionSummary; fallback: boolean }> {
+  if (shouldUseStaticMode()) return { fallback: true };
+  try {
+    const res = await fetch(url, init);
+    if (res.status === 401) throw new ApiAuthError();
+    if (isStaticFallbackError(null, res.status)) {
+      staticFallbackEnabled = true;
+      return { fallback: true };
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      staticFallbackEnabled = true;
+      return { fallback: true };
+    }
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || `${fallbackError} (HTTP ${res.status}).`);
+    return { data: payload as BuildSessionSummary, fallback: false };
+  } catch (err) {
+    if (err instanceof ApiAuthError) throw err;
+    if (isStaticFallbackError(err)) {
+      staticFallbackEnabled = true;
+      return { fallback: true };
+    }
+    throw err;
+  }
+}
+
+// ── Google Drive Browser (optional — works 100% client-side on GitHub Pages too!) ──
 
 async function driveQuery(accessToken: string, q: string): Promise<DriveFileCandidate[]> {
   const params = new URLSearchParams({
@@ -41,6 +107,17 @@ async function driveQuery(accessToken: string, q: string): Promise<DriveFileCand
   if (!res.ok) throw new Error(`Google Drive search failed (HTTP ${res.status}).`);
   const data = (await res.json()) as { files?: DriveFileCandidate[] };
   return data.files ?? [];
+}
+
+async function fetchDriveFileBuffer(accessToken: string, fileId: string): Promise<{ buffer: ArrayBuffer; mime: string }> {
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (res.status === 401) throw new ApiAuthError('Google Drive session expired. Please reconnect.');
+  if (!res.ok) throw new Error(`Google Drive download failed (HTTP ${res.status}).`);
+  const buffer = await res.arrayBuffer();
+  return { buffer, mime: res.headers.get('content-type') || 'application/octet-stream' };
 }
 
 export async function listDriveZips(accessToken: string): Promise<DriveFileCandidate[]> {
@@ -65,54 +142,64 @@ export async function findFontsZipInDrive(accessToken: string): Promise<DriveFil
   return driveQuery(accessToken, `name = 'fonts.zip' and trashed = false`);
 }
 
-// ── Session Creators (No login required!) ──
+// ── Session Creators (No login or backend required!) ──
 
 export async function startFromTemplate(
   templateId: string,
   auth: SessionAuth = {}
 ): Promise<BuildSessionSummary> {
-  const res = await fetch('/api/builder/start-template', {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ templateId }),
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Failed to start template (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  const result = await fetchJsonWithFallback(
+    '/api/builder/start-template',
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ templateId }),
+    },
+    'Failed to start template'
+  );
+  if (!result.fallback && result.data) return result.data;
+  return clientStartFromTemplate(templateId);
 }
 
 export async function uploadCustomImageStart(
   file: File,
   auth: SessionAuth = {}
 ): Promise<BuildSessionSummary> {
-  const res = await fetch('/api/builder/upload-image', {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, {
-      'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(file.name),
-    }),
-    body: file,
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Image upload failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  const result = await fetchJsonWithFallback(
+    '/api/builder/upload-image',
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      }),
+      body: file,
+    },
+    'Image upload failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  return clientStartFromImageFile(file);
 }
 
 export async function uploadCustomZipStart(
   file: File,
   auth: SessionAuth = {}
 ): Promise<BuildSessionSummary> {
-  const res = await fetch('/api/builder/upload-zip', {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, {
-      'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(file.name),
-    }),
-    body: file,
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `ZIP upload failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  const result = await fetchJsonWithFallback(
+    '/api/builder/upload-zip',
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      }),
+      body: file,
+    },
+    'ZIP upload failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  const buffer = await file.arrayBuffer();
+  return clientStartFromZipBuffer(file.name, buffer, 'upload-zip');
 }
 
 export async function importDriveArchive(
@@ -121,23 +208,32 @@ export async function importDriveArchive(
   fileName: string,
   fonts?: { fileId: string; fileName: string } | null
 ): Promise<BuildSessionSummary> {
-  const res = await fetch('/api/builder/import-drive', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  const result = await fetchJsonWithFallback(
+    '/api/builder/import-drive',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        fileId,
+        fileName,
+        fontsFileId: fonts?.fileId,
+        fontsFileName: fonts?.fileName,
+      }),
     },
-    body: JSON.stringify({
-      fileId,
-      fileName,
-      fontsFileId: fonts?.fileId,
-      fontsFileName: fonts?.fileName,
-    }),
-  });
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Import failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+    'Import failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  const main = await fetchDriveFileBuffer(token, fileId);
+  const fontsData = fonts ? await fetchDriveFileBuffer(token, fonts.fileId) : null;
+  return clientStartFromZipBuffer(
+    fileName,
+    main.buffer,
+    'google-drive',
+    fonts && fontsData ? { name: fonts.fileName, buffer: fontsData.buffer } : null
+  );
 }
 
 // ── Active Session Mutators ──
@@ -147,15 +243,20 @@ export async function setTemplateWallpaper(
   templateId: string,
   auth: SessionAuth
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(`/api/builder/sessions/${encodeURIComponent(sessionId)}/set-template`, {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ templateId }),
-  });
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Failed to switch wallpaper (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientSetTemplateWallpaper(sessionId, templateId);
+  }
+  const result = await fetchJsonWithFallback(
+    `/api/builder/sessions/${encodeURIComponent(sessionId)}/set-template`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ templateId }),
+    },
+    'Failed to switch wallpaper'
+  );
+  if (!result.fallback && result.data) return result.data;
+  return clientSetTemplateWallpaper(sessionId, templateId);
 }
 
 export async function uploadSessionWallpaper(
@@ -163,7 +264,10 @@ export async function uploadSessionWallpaper(
   file: File,
   auth: SessionAuth
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientUploadWallpaper(sessionId, file.name, await file.arrayBuffer(), file.type);
+  }
+  const result = await fetchJsonWithFallback(
     `/api/builder/sessions/${encodeURIComponent(sessionId)}/upload-wallpaper`,
     {
       method: 'POST',
@@ -172,12 +276,11 @@ export async function uploadSessionWallpaper(
         'X-File-Name': encodeURIComponent(file.name),
       }),
       body: file,
-    }
+    },
+    'Wallpaper upload failed'
   );
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Wallpaper upload failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (!result.fallback && result.data) return result.data;
+  return clientUploadWallpaper(sessionId, file.name, await file.arrayBuffer(), file.type);
 }
 
 export async function importDriveWallpaper(
@@ -186,18 +289,24 @@ export async function importDriveWallpaper(
   fileName: string,
   auth: SessionAuth
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    if (!auth.token) throw new ApiAuthError('Please connect Google Drive first.');
+    const data = await fetchDriveFileBuffer(auth.token, fileId);
+    return clientUploadWallpaper(sessionId, fileName, data.buffer, data.mime);
+  }
+  const result = await fetchJsonWithFallback(
     `/api/builder/sessions/${encodeURIComponent(sessionId)}/import-drive-wallpaper`,
     {
       method: 'POST',
       headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ fileId, fileName }),
-    }
+    },
+    'Drive wallpaper import failed'
   );
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Drive wallpaper import failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (!result.fallback && result.data) return result.data;
+  if (!auth.token) throw new ApiAuthError('Please connect Google Drive first.');
+  const data = await fetchDriveFileBuffer(auth.token, fileId);
+  return clientUploadWallpaper(sessionId, fileName, data.buffer, data.mime);
 }
 
 export async function uploadSessionFont(
@@ -205,18 +314,23 @@ export async function uploadSessionFont(
   file: File,
   auth: SessionAuth
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(`/api/builder/sessions/${encodeURIComponent(sessionId)}/upload-font`, {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, {
-      'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(file.name),
-    }),
-    body: file,
-  });
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Font upload failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientUploadFont(sessionId, file.name, await file.arrayBuffer());
+  }
+  const result = await fetchJsonWithFallback(
+    `/api/builder/sessions/${encodeURIComponent(sessionId)}/upload-font`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      }),
+      body: file,
+    },
+    'Font upload failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  return clientUploadFont(sessionId, file.name, await file.arrayBuffer());
 }
 
 export async function attachFontsZipFromDrive(
@@ -226,15 +340,22 @@ export async function attachFontsZipFromDrive(
   fileName: string,
   sessionKey?: string | null
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(`/api/builder/sessions/${encodeURIComponent(sessionId)}/attach-fonts`, {
-    method: 'POST',
-    headers: buildAuthHeaders({ token, sessionKey }, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ fileId, fileName }),
-  });
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Font archive import failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    const data = await fetchDriveFileBuffer(token, fileId);
+    return clientAttachFontsZip(sessionId, fileName, data.buffer);
+  }
+  const result = await fetchJsonWithFallback(
+    `/api/builder/sessions/${encodeURIComponent(sessionId)}/attach-fonts`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders({ token, sessionKey }, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ fileId, fileName }),
+    },
+    'Font archive import failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  const data = await fetchDriveFileBuffer(token, fileId);
+  return clientAttachFontsZip(sessionId, fileName, data.buffer);
 }
 
 export async function rebuildLayout(
@@ -242,15 +363,20 @@ export async function rebuildLayout(
   sessionId: string,
   layout: Partial<GlassLayoutConfig>
 ): Promise<BuildSessionSummary> {
-  const res = await fetch(`/api/builder/sessions/${encodeURIComponent(sessionId)}/rebuild`, {
-    method: 'POST',
-    headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ layout }),
-  });
-  if (res.status === 401) throw new ApiAuthError();
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload.error || `Rebuild failed (HTTP ${res.status}).`);
-  return payload as BuildSessionSummary;
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientRebuildLayout(sessionId, layout);
+  }
+  const result = await fetchJsonWithFallback(
+    `/api/builder/sessions/${encodeURIComponent(sessionId)}/rebuild`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ layout }),
+    },
+    'Rebuild failed'
+  );
+  if (!result.fallback && result.data) return result.data;
+  return clientRebuildLayout(sessionId, layout);
 }
 
 export async function fetchSessionBlob(
@@ -259,11 +385,18 @@ export async function fetchSessionBlob(
   relPath: string,
   sessionKey?: string | null
 ): Promise<Blob> {
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientFetchBlob(sessionId, relPath);
+  }
   const res = await fetch(
     `/api/builder/sessions/${encodeURIComponent(sessionId)}/file?path=${encodeURIComponent(relPath)}`,
     { headers: buildAuthHeaders({ token, sessionKey }) }
   );
   if (res.status === 401) throw new ApiAuthError();
+  if (isStaticFallbackError(null, res.status)) {
+    staticFallbackEnabled = true;
+    return clientFetchBlob(sessionId, relPath);
+  }
   if (!res.ok) throw new Error(`Unable to fetch ${relPath} (HTTP ${res.status}).`);
   return res.blob();
 }
@@ -284,11 +417,18 @@ export async function downloadArchiveZip(
   kind: 'release' | 'full',
   filename: string
 ): Promise<void> {
+  if (hasClientSession(sessionId) || shouldUseStaticMode()) {
+    return clientDownloadArchive(sessionId, kind, filename);
+  }
   const res = await fetch(
     `/api/builder/sessions/${encodeURIComponent(sessionId)}/download/${kind}`,
     { headers: buildAuthHeaders(auth) }
   );
   if (res.status === 401) throw new ApiAuthError();
+  if (isStaticFallbackError(null, res.status)) {
+    staticFallbackEnabled = true;
+    return clientDownloadArchive(sessionId, kind, filename);
+  }
   if (!res.ok) throw new Error(`Archive download failed (HTTP ${res.status}).`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

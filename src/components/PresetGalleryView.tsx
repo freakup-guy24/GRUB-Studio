@@ -43,27 +43,27 @@ const SIGNATURE_RENDERED_IDS = new Set([
 
 const REFERENCE_IMAGES = [
   {
-    src: '/assets/aistudio/image_ec0df3b0.png',
+    src: './assets/aistudio/image_ec0df3b0.png',
     title: 'Iconsax Rail & Dock',
     detail: 'Matte obsidian sidebar, glowing violet capsule, left bar, outline icons.',
   },
   {
-    src: '/assets/aistudio/image_2e30454f.png',
+    src: './assets/aistudio/image_2e30454f.png',
     title: 'Top Notch Glow Squircle',
     detail: 'Deep rounded card with top-edge light beam and circular active indicator.',
   },
   {
-    src: '/assets/aistudio/image_27873152.png',
+    src: './assets/aistudio/image_27873152.png',
     title: 'macOS Frosted Sheet',
     detail: 'Smoked vertical glass menu, traffic dots, edge tick, hairline groups.',
   },
   {
-    src: '/assets/aistudio/image_bbef71e0.png',
+    src: './assets/aistudio/image_bbef71e0.png',
     title: 'Liquid Pill Bar',
     detail: 'Full-capsule horizontal bar with rim sheen and detached circular orb.',
   },
   {
-    src: '/assets/aistudio/image_40cc5bdb.png',
+    src: './assets/aistudio/image_40cc5bdb.png',
     title: 'Mist Frost Dial',
     detail: 'Airy light frosted squircle, countdown arc dial, paired white icon chips.',
   },

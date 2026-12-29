@@ -283,7 +283,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'left',
     {
       previewPath: 'preview/presets/obsidian-rail.png',
-      referenceImage: '/assets/aistudio/image_ec0df3b0.png',
+      referenceImage: './assets/aistudio/image_ec0df3b0.png',
     }
   ),
   makePreset(
@@ -298,7 +298,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'left',
     {
       previewPath: 'preview/presets/floating-dock.png',
-      referenceImage: '/assets/aistudio/image_ec0df3b0.png',
+      referenceImage: './assets/aistudio/image_ec0df3b0.png',
     }
   ),
   makePreset(
@@ -313,7 +313,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'center',
     {
       previewPath: 'preview/presets/top-notch-glow.png',
-      referenceImage: '/assets/aistudio/image_2e30454f.png',
+      referenceImage: './assets/aistudio/image_2e30454f.png',
     }
   ),
   makePreset(
@@ -328,7 +328,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'left',
     {
       previewPath: 'preview/presets/macos-frosted.png',
-      referenceImage: '/assets/aistudio/image_27873152.png',
+      referenceImage: './assets/aistudio/image_27873152.png',
     }
   ),
   makePreset(
@@ -343,7 +343,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'bottom',
     {
       previewPath: 'preview/presets/liquid-pill.png',
-      referenceImage: '/assets/aistudio/image_bbef71e0.png',
+      referenceImage: './assets/aistudio/image_bbef71e0.png',
     }
   ),
   makePreset(
@@ -358,7 +358,7 @@ export const PRESET_LIBRARY: PresetInfo[] = [
     'center',
     {
       previewPath: 'preview/presets/mist-frost.png',
-      referenceImage: '/assets/aistudio/image_40cc5bdb.png',
+      referenceImage: './assets/aistudio/image_40cc5bdb.png',
     }
   ),
 
