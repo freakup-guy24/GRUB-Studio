@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a rendering, upload, or packaging issue in GRUB Studio
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open GRUB Studio
+        2. Select preset / wallpaper
+        3. Adjust tweak or click Rebuild
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser & OS
+      placeholder: "e.g. Firefox 135 on Arch Linux"

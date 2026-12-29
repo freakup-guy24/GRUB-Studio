@@ -1,0 +1,6 @@
+{
+  "name": "Lucy Circuit Forem GRUB Studio",
+  "description": "Retrieve assets.zip from Google Drive to build, preview, validate, and package the frosted-glass Lucy Circuit Forem GRUB theme repository and release archives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

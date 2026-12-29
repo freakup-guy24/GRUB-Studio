@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a new UI preset, wallpaper style, or GRUB2 customization tweak
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Describe your idea
+      description: Share the UI layout, reference style, or GRUB2 tweak you would like added.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Extra context
+      description: Optional notes, dimensions, or Linux distribution details.
